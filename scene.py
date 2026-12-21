@@ -73,72 +73,98 @@ class Building(NodePath):
         self.set_texture(tex)
 
 
-class CubeMapSkyBox(NodePath):
+class EnvironmentMapMixin:
 
-    def __init__(self, dir_name):
-        super().__init__(PandaNode('skybox_root'))
-        self.make_skybox(dir_name)
-
-    def make_skybox(self, dir_name):
-        self.sphere = Sphere(radius=500).create()
-        self.sphere.set_pos(0, 0, 0)
-        self.sphere.reparent_to(self)
+    def generate_cubemap(self, img_path, radius):
+        sphere = Sphere(radius=radius).create()
 
         ts = TextureStage.get_default()
-        self.sphere.set_tex_gen(ts, TexGenAttrib.M_world_cube_map)
-        self.sphere.set_tex_hpr(ts, (0, 180, 0))
-        self.sphere.set_tex_scale(ts, (1, -1))
+        sphere.set_tex_gen(ts, TexGenAttrib.M_world_cube_map)
+        sphere.set_tex_hpr(ts, (0, 180, 0))
+        sphere.set_tex_scale(ts, (1, -1))
 
-        self.sphere.set_light_off()
-        self.sphere.set_material_off()
-        imgs = base.loader.load_cube_map(f'textures/{dir_name}/img_#.png')
-        self.sphere.set_texture(imgs)
+        sphere.set_bin('background', 0)
+        sphere.set_depth_write(False)
+        sphere.set_light_off()
+        sphere.set_material_off()
 
+        imgs = base.loader.load_cube_map(f'textures/{img_path}/img_#.png')
+        sphere.set_texture(imgs)
 
-class SphereSky(NodePath):
+        return sphere
 
-    def __init__(self):
-        super().__init__(PandaNode('skybox_root'))
-        self.make_skybox()
+    def generate_spheremap(self, img_path, radius):
+        sphere = Sphere(radius=radius).create()
 
-    def make_skybox(self):
-        self.sphere = Sphere(radius=500).create()
-        self.sphere.set_pos(0, 0, 0)
-        self.sphere.reparent_to(self)
+        sphere.set_bin('background', 0)
+        sphere.set_depth_write(False)
+        sphere.set_light_off()
+        sphere.set_material_off()
 
-        tex = base.loader.load_texture('textures/skysphere.png')
+        tex = base.loader.load_texture(f'textures/{img_path}')
         self.set_texture(tex)
 
+        return sphere
 
-class DisplayRegionSkyBox(NodePath):
 
-    def __init__(self):
+class BaseSky(EnvironmentMapMixin, NodePath):
+
+    def __init__(self, img_path, radius=500, pos_z=150):
         super().__init__(PandaNode('skybox_root'))
-        self.make_skybox()
+        self.setup_sky(img_path, radius, pos_z)
 
-    def make_skybox(self):
+    def setup_sky(self, img_path, radius, pos_z):
+        self.sky, update = self.make_skybox(img_path, radius)
+
+        self.sky.set_pos(0, 0, pos_z)
+        self.sky.reparent_to(self)
+        base.task_mgr.add(update, 'skybox_follow')
+
+
+class SphereSky(BaseSky):
+
+    def make_skybox(self, img_path, radius):
+        sky = self.generate_spheremap(img_path, radius)
+        return sky, self.update_pos
+
+    def update_pos(self, task):
+        self.set_pos(base.camera.get_pos(self.get_parent()))
+        return task.cont
+
+
+class CubeMapSkyBox(BaseSky):
+
+    def make_skybox(self, img_path, radius):
+        sky = self.generate_cubemap(img_path, radius)
+        return sky, self.update_pos
+
+    def update_pos(self, task):
+        self.set_pos(base.camera.get_pos(self.get_parent()))
+        return task.cont
+
+
+class DisplayRegionSkyBox(BaseSky):
+
+    def make_skybox(self, img_path, radius):
         self.skybox_region = base.win.make_display_region(0, 1, 0, 1)
-        # cam = base.makeCamera(base.win)
         cam = Camera('skybox_cam')
         self.skybox_cam = NodePath(cam)
-        # if set custom lens, sky follows character.
+
+        # Set custom lens so as to make sky follow character.
         self.skybox_cam.node().set_lens(base.camLens)
         self.skybox_cam.reparent_to(self)
         self.skybox_region.set_camera(self.skybox_cam)
+        self.skybox_region.set_sort(-1000)
+        base.camNode.get_display_region(0).set_clear_color_active(False)
 
-        self.skybox_region.setSort(-1000)
-        # self.skybox_region.setSort(5)
-        # base.win.get_display_region(1).setSort(10)
-        # base.win.get_display_region(2).setSort(25)
+        sky = self.generate_cubemap(img_path, radius)
+        return sky, self.update_rot
 
-        self.box = Box(1000, 1000, 1000).create()
-        self.box.set_pos(0, 0, 0)
-        # self.box.set_light_off()
-        # self.box.set_material_off()
-        self.box.reparent_to(self)
-
-        tex = base.loader.load_texture('textures/cloud.png')
-        self.box.set_texture(tex)
+    def update_rot(self, task):
+        """Copy the orientation of the parent (scene) camera.
+        """
+        self.skybox_cam.set_hpr(base.camera.get_hpr(self.get_parent())) 
+        return task.cont
 
 
 class Scene(NodePath):
@@ -158,17 +184,14 @@ class Scene(NodePath):
         # print(base.win.getActiveDisplayRegions())
         # (DisplayRegion(0 1 0 1)=pixels(0 800 0 600), DisplayRegion(0 1 0 1)=pixels(0 800 0 600), DisplayRegion(0 1 0 1)=pixels(0 800 0 600))
 
-    def make_cubemap_skybox(self, dir_name):
-        self.skybox = CubeMapSkyBox(dir_name)
+    def make_cubemap_skybox(self, img_path):
+        self.skybox = CubeMapSkyBox(img_path)
         self.skybox.reparent_to(self)
-        self.skybox.set_pos(0, 0, 150)
 
-    def make_display_region_skybox(self):
+    def make_display_region_skybox(self, img_path):
         # Do not be parented to base.render
-        self.skybox = DisplayRegionSkyBox()
-        self.skybox.set_pos(0, 0, 150)
+        self.skybox = DisplayRegionSkyBox(img_path)
 
-    def make_sphere_sky(self):
-        self.skybox = SphereSky()
+    def make_sphere_sky(self, img_path):
+        self.skybox = SphereSky(img_path)
         self.skybox.reparent_to(self)
-        self.skybox.set_pos(0, 0, 150)
