@@ -1,6 +1,10 @@
+![badge](https://img.shields.io/badge/python-3.13-orange.svg)
+![badge](https://img.shields.io/badge/Panda3D-1.10.16-green.svg)
+
+
 # skybox
 
-This repository is intended as a learning project to experiment with different methods for creating custom skyboxes in 3D programming using panda3D. The four types of skyboxes I created use Cubemap, Spheremap, display region, and Shader, respectively. The texture images used for the Cubemap, Spheremap, and Display Region were generated from noise using the program in the following repository. All of them result in seamless, beautiful skies.
+This repository is intended as a learning project to experiment with different methods for creating custom skyboxes in 3D programming using panda3D. The four types of skyboxes I created use Cubemap, Spheremap, Display Region, and Shader, respectively. The texture images used for the Cubemap, Spheremap, and Display Region were generated from noise using the program in the following repository. All of them result in seamless, beautiful skies.
 
 - [NoiseTexture](https://github.com/taKana671/NoiseTexture)
 - [TextureGenerator](https://github.com/taKana671/TextureGenerator)  
@@ -80,7 +84,7 @@ It is not affected by the main camera's far clip (rendering distance limit) or Z
 python skybox_demo_displayregion.py
 ```
 
-### Sphere Skybox
+### Spheremap Skybox
 
 A skybox using a sphere map (a single texture, such as an equidistant cylindrical projection).<br>
 Since only a single texture image is required, it offers the simplest asset management and implementation. Texture distortion and seams are likely to appear near the zenith (directly above) and nadir (directly below).
