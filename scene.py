@@ -111,19 +111,19 @@ class EnvironmentMapMixin:
 
 class BaseSky(EnvironmentMapMixin, NodePath):
 
-    def __init__(self, img_path=None, radius=500, pos_z=150):
+    def __init__(self, img_path=None, radius=500, pos_z=150, **kwargs):
         super().__init__(PandaNode('skybox_root'))
-        self.setup_sky(img_path, radius, pos_z)
+        self.setup_sky(img_path, radius, pos_z, **kwargs)
 
-    def setup_sky(self, img_path, radius, pos_z):
-        self.sky, update = self.make_skybox(img_path, radius)
+    def setup_sky(self, img_path, radius, pos_z, **kwargs):
+        self.sky, update = self.make_skybox(img_path, radius, **kwargs)
 
         self.sky.set_pos(0, 0, pos_z)
         self.sky.reparent_to(self)
         base.task_mgr.add(update, 'skybox_follow')
 
 
-class SphereSky(BaseSky):
+class SphereMapSky(BaseSky):
     """A skybox using a sphere map (a single texture,
        such as an equidistant cylindrical projection).
 
@@ -134,7 +134,7 @@ class SphereSky(BaseSky):
               the zenith (directly above) and nadir (directly below).
     """
 
-    def make_skybox(self, img_path, radius):
+    def make_skybox(self, img_path, radius, **kwargs):
         sky = self.generate_spheremap(img_path, radius)
         return sky, self.update_pos
 
@@ -151,7 +151,7 @@ class CubeMapSkyBox(BaseSky):
               no matter which direction you look in (360 degrees).
     """
 
-    def make_skybox(self, img_path, radius):
+    def make_skybox(self, img_path, radius, **kwargs):
         sky = self.generate_cubemap(img_path, radius)
         return sky, self.update_pos
 
@@ -171,7 +171,7 @@ class DisplayRegionSkyBox(BaseSky):
               restore the main camera's clear color.
     """
 
-    def make_skybox(self, img_path, radius):
+    def make_skybox(self, img_path, radius, **kwargs):
         self.skybox_region = base.win.make_display_region(0, 1, 0, 1)
         cam = Camera('skybox_cam')
         self.skybox_cam = NodePath(cam)
@@ -204,13 +204,13 @@ class ShaderSkyBox(BaseSky):
               be mindful of floating-point precision issues.
     """
 
-    def make_skybox(self, img_path, radius):
+    def make_skybox(self, img_path, radius, **kwargs):
         sphere = self.generate_spheremap(img_path, radius)
 
-        sun_dir = Vec3(0.5, 0.8, 0.4).normalized()
+        sun_dir = kwargs.get('sun_dir')
         shader = Shader.load(Shader.SL_GLSL, 'shaders/sky_v.glsl', 'shaders/sky_f.glsl')
         sphere.set_shader(shader)
-        sphere.set_shader_input('sun_direction', sun_dir)
+        sphere.set_shader_input('sun_direction', sun_dir.normalized())
         return sphere, self.update_pos
 
     def update_pos(self, task):
@@ -233,21 +233,19 @@ class Scene(NodePath):
         base.world.attach(self.building.node())
         self.building.set_pos(Point3(-18.0243, -52.54451, -12.036247))
 
-        # print(base.win.getActiveDisplayRegions())
-        # (DisplayRegion(0 1 0 1)=pixels(0 800 0 600), DisplayRegion(0 1 0 1)=pixels(0 800 0 600), DisplayRegion(0 1 0 1)=pixels(0 800 0 600))
-
-    def make_cubemap_skybox(self, img_path):
-        self.skybox = CubeMapSkyBox(img_path)
+    def make_cubemap_skybox(self, img_path, radius=500, pos_z=150):
+        self.skybox = CubeMapSkyBox(img_path, radius, pos_z)
         self.skybox.reparent_to(self)
 
-    def make_display_region_skybox(self, img_path):
+    def make_display_region_skybox(self, img_path, radius=500, pos_z=150):
         # Do not be parented to base.render
-        self.skybox = DisplayRegionSkyBox(img_path)
+        self.skybox = DisplayRegionSkyBox(img_path, radius, pos_z)
 
-    def make_sphere_sky(self, img_path):
-        self.skybox = SphereSky(img_path)
+    def make_sphere_sky(self, img_path, radius=500, pos_z=150):
+        self.skybox = SphereMapSky(img_path, radius, pos_z)
         self.skybox.reparent_to(self)
 
-    def make_shader_sky(self):
-        self.skybox = ShaderSkyBox(None, pos_z=0)
+    def make_shader_sky(self, radius=200, pos_z=0):
+        sun_dir = Vec3(0.5, 0.8, 0.4)
+        self.skybox = ShaderSkyBox(None, radius, pos_z, sun_dir=sun_dir)
         self.skybox.reparent_to(self)
