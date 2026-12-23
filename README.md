@@ -1,6 +1,6 @@
 # skybox
 
-This repository is intended as a learning project to experiment with different methods for creating custom skyboxes in 3D programming using panda3D. The four types of skyboxes I created use Cubemap, Spheremap, display region, and Shader, respectively. The texture images used for the Cubemap, Spheremap, and display region were generated from noise using the program in the following repository. All of them result in seamless, beautiful skies.
+This repository is intended as a learning project to experiment with different methods for creating custom skyboxes in 3D programming using panda3D. The four types of skyboxes I created use Cubemap, Spheremap, display region, and Shader, respectively. The texture images used for the Cubemap, Spheremap, and Display Region were generated from noise using the program in the following repository. All of them result in seamless, beautiful skies.
 
 - [NoiseTexture](https://github.com/taKana671/NoiseTexture)
 - [TextureGenerator](https://github.com/taKana671/TextureGenerator)  
