@@ -1,6 +1,7 @@
 from panda3d.bullet import BulletRigidBodyNode
 from panda3d.bullet import BulletBoxShape, BulletHeightfieldShape, ZUp
-from panda3d.core import NodePath, BitMask32, Point3, PandaNode
+from panda3d.core import NodePath, PandaNode
+from panda3d.core import BitMask32, Point3, Vec3
 from panda3d.core import Filename, PNMImage
 from panda3d.core import Shader, TextureStage, TexGenAttrib
 from panda3d.core import GeoMipTerrain
@@ -73,72 +74,148 @@ class Building(NodePath):
         self.set_texture(tex)
 
 
-class CubeMapSkyBox(NodePath):
+class EnvironmentMapMixin:
 
-    def __init__(self, dir_name):
-        super().__init__(PandaNode('skybox_root'))
-        self.make_skybox(dir_name)
-
-    def make_skybox(self, dir_name):
-        self.sphere = Sphere(radius=500).create()
-        self.sphere.set_pos(0, 0, 0)
-        self.sphere.reparent_to(self)
+    def generate_cubemap(self, img_path, radius):
+        sphere = Sphere(radius=radius).create()
 
         ts = TextureStage.get_default()
-        self.sphere.set_tex_gen(ts, TexGenAttrib.M_world_cube_map)
-        self.sphere.set_tex_hpr(ts, (0, 180, 0))
-        self.sphere.set_tex_scale(ts, (1, -1))
+        sphere.set_tex_gen(ts, TexGenAttrib.M_world_cube_map)
+        sphere.set_tex_hpr(ts, (0, 180, 0))
+        sphere.set_tex_scale(ts, (1, -1))
 
-        self.sphere.set_light_off()
-        self.sphere.set_material_off()
-        imgs = base.loader.load_cube_map(f'textures/{dir_name}/img_#.png')
-        self.sphere.set_texture(imgs)
+        sphere.set_bin('background', 0)
+        sphere.set_depth_write(False)
+        sphere.set_light_off()
+        sphere.set_material_off()
+
+        imgs = base.loader.load_cube_map(f'textures/{img_path}/img_#.png')
+        sphere.set_texture(imgs)
+
+        return sphere
+
+    def generate_spheremap(self, img_path, radius):
+        sphere = Sphere(radius=radius).create()
+
+        sphere.set_bin('background', 0)
+        sphere.set_depth_write(False)
+        sphere.set_light_off()
+        sphere.set_material_off()
+
+        if img_path:
+            tex = base.loader.load_texture(f'textures/{img_path}')
+            self.set_texture(tex)
+
+        return sphere
 
 
-class SphereSky(NodePath):
+class BaseSky(EnvironmentMapMixin, NodePath):
 
-    def __init__(self):
+    def __init__(self, img_path=None, radius=500, pos_z=150, **kwargs):
         super().__init__(PandaNode('skybox_root'))
-        self.make_skybox()
+        self.setup_sky(img_path, radius, pos_z, **kwargs)
 
-    def make_skybox(self):
-        self.sphere = Sphere(radius=500).create()
-        self.sphere.set_pos(0, 0, 0)
-        self.sphere.reparent_to(self)
+    def setup_sky(self, img_path, radius, pos_z, **kwargs):
+        self.sky, update = self.make_skybox(img_path, radius, **kwargs)
 
-        tex = base.loader.load_texture('textures/skysphere.png')
-        self.set_texture(tex)
+        self.sky.set_pos(0, 0, pos_z)
+        self.sky.reparent_to(self)
+        base.task_mgr.add(update, 'skybox_follow')
 
 
-class DisplayRegionSkyBox(NodePath):
+class SphereMapSky(BaseSky):
+    """A skybox using a sphere map (a single texture,
+       such as an equidistant cylindrical projection).
 
-    def __init__(self):
-        super().__init__(PandaNode('skybox_root'))
-        self.make_skybox()
+        Features:
+            - Since only a single texture image is required,
+              it offers the simplest asset management and implementation.
+            - Texture distortion and seams are likely to appear near
+              the zenith (directly above) and nadir (directly below).
+    """
 
-    def make_skybox(self):
+    def make_skybox(self, img_path, radius, **kwargs):
+        sky = self.generate_spheremap(img_path, radius)
+        return sky, self.update_pos
+
+    def update_pos(self, task):
+        self.set_pos(base.camera.get_pos(self.get_parent()))
+        return task.cont
+
+
+class CubeMapSkyBox(BaseSky):
+    """A skybox using a cube map (6-sided texture).
+
+        Features:
+            - It renders sharply with absolutely no distortion,
+              no matter which direction you look in (360 degrees).
+    """
+
+    def make_skybox(self, img_path, radius, **kwargs):
+        sky = self.generate_cubemap(img_path, radius)
+        return sky, self.update_pos
+
+    def update_pos(self, task):
+        self.set_pos(base.camera.get_pos(self.get_parent()))
+        return task.cont
+
+
+class DisplayRegionSkyBox(BaseSky):
+    """A skybox that renders using a dedicated DisplayRegion separate from the camera.
+
+        Features:
+            - It is not affected by the main camera's far clip
+              (rendering distance limit) or Z-buffer conflicts,
+              ensuring the most stable performance even in vast fields.
+            - When discarding or switching, must call `remove_display_region` and
+              restore the main camera's clear color.
+    """
+
+    def make_skybox(self, img_path, radius, **kwargs):
         self.skybox_region = base.win.make_display_region(0, 1, 0, 1)
-        # cam = base.makeCamera(base.win)
         cam = Camera('skybox_cam')
         self.skybox_cam = NodePath(cam)
-        # if set custom lens, sky follows character.
+
+        # Set custom lens so as to make sky follow character.
         self.skybox_cam.node().set_lens(base.camLens)
         self.skybox_cam.reparent_to(self)
         self.skybox_region.set_camera(self.skybox_cam)
+        self.skybox_region.set_sort(-1000)
+        base.camNode.get_display_region(0).set_clear_color_active(False)
 
-        self.skybox_region.setSort(-1000)
-        # self.skybox_region.setSort(5)
-        # base.win.get_display_region(1).setSort(10)
-        # base.win.get_display_region(2).setSort(25)
+        sky = self.generate_cubemap(img_path, radius)
+        return sky, self.update_rot
 
-        self.box = Box(1000, 1000, 1000).create()
-        self.box.set_pos(0, 0, 0)
-        # self.box.set_light_off()
-        # self.box.set_material_off()
-        self.box.reparent_to(self)
+    def update_rot(self, task):
+        """Copy the orientation of the parent (scene) camera.
+        """
+        self.skybox_cam.set_hpr(base.camera.get_hpr(self.get_parent()))
+        return task.cont
 
-        tex = base.loader.load_texture('textures/cloud.png')
-        self.box.set_texture(tex)
+
+class ShaderSkyBox(BaseSky):
+    """A skybox created using procedural rendering with GLSL shaders.
+
+        Features:
+            - Requires no texture memory and exhibits absolutely no degradation due to resolution.
+            - Allows for the flexible incorporation of dynamic effects,
+              such as moving clouds and changes in sky color over time.
+            - When using elapsed time (osg_FrameTime) in noise calculations,
+              be mindful of floating-point precision issues.
+    """
+
+    def make_skybox(self, img_path, radius, **kwargs):
+        sphere = self.generate_spheremap(img_path, radius)
+
+        sun_dir = kwargs.get('sun_dir')
+        shader = Shader.load(Shader.SL_GLSL, 'shaders/sky_v.glsl', 'shaders/sky_f.glsl')
+        sphere.set_shader(shader)
+        sphere.set_shader_input('sun_direction', sun_dir.normalized())
+        return sphere, self.update_pos
+
+    def update_pos(self, task):
+        self.set_pos(base.camera.get_pos(self.get_parent()))
+        return task.cont
 
 
 class Scene(NodePath):
@@ -146,6 +223,7 @@ class Scene(NodePath):
     def __init__(self):
         super().__init__(PandaNode('scene'))
         self.ground = Terrain()
+
         self.ground.reparent_to(self)
         base.world.attach(self.ground.node())
         self.ground.set_z(-12)
@@ -155,20 +233,19 @@ class Scene(NodePath):
         base.world.attach(self.building.node())
         self.building.set_pos(Point3(-18.0243, -52.54451, -12.036247))
 
-        # print(base.win.getActiveDisplayRegions())
-        # (DisplayRegion(0 1 0 1)=pixels(0 800 0 600), DisplayRegion(0 1 0 1)=pixels(0 800 0 600), DisplayRegion(0 1 0 1)=pixels(0 800 0 600))
-
-    def make_cubemap_skybox(self, dir_name):
-        self.skybox = CubeMapSkyBox(dir_name)
+    def make_cubemap_skybox(self, img_path, radius=500, pos_z=150):
+        self.skybox = CubeMapSkyBox(img_path, radius, pos_z)
         self.skybox.reparent_to(self)
-        self.skybox.set_pos(0, 0, 150)
 
-    def make_display_region_skybox(self):
+    def make_display_region_skybox(self, img_path, radius=500, pos_z=150):
         # Do not be parented to base.render
-        self.skybox = DisplayRegionSkyBox()
-        self.skybox.set_pos(0, 0, 150)
+        self.skybox = DisplayRegionSkyBox(img_path, radius, pos_z)
 
-    def make_sphere_sky(self):
-        self.skybox = SphereSky()
+    def make_sphere_sky(self, img_path, radius=500, pos_z=150):
+        self.skybox = SphereMapSky(img_path, radius, pos_z)
         self.skybox.reparent_to(self)
-        self.skybox.set_pos(0, 0, 150)
+
+    def make_shader_sky(self, radius=200, pos_z=0):
+        sun_dir = Vec3(0.5, 0.8, 0.4)
+        self.skybox = ShaderSkyBox(None, radius, pos_z, sun_dir=sun_dir)
+        self.skybox.reparent_to(self)

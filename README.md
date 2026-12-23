@@ -1,26 +1,39 @@
 # skybox
 
-This repository aims to create skyboxes from the cubemaps and images procedurally generated from noise using python and panda3D.  
-The noise images, cubemaps and cloud cover images were created using programs from [NoiseTexture](https://github.com/taKana671/NoiseTexture) and its submodule [texture_generator](https://github.com/taKana671/texture_generator).  
+This repository is intended as a learning project to experiment with different methods for creating custom skyboxes in 3D programming using panda3D. The four types of skyboxes I created use Cubemap, Spheremap, display region, and Shader, respectively. The texture images used for the Cubemap, Spheremap, and Display Region were generated from noise using the program in the following repository. All of them result in seamless, beautiful skies.
+
+- [NoiseTexture](https://github.com/taKana671/NoiseTexture)
+- [TextureGenerator](https://github.com/taKana671/TextureGenerator)  
+
 
 # Requirements
-* Panda3D 1.10.15
+
+* Panda3D 1.10.16
   
 # Environment
-* Python 3.12
+
+* Python 3.13
 * Windows11
 
 # Skybox Demo
 
-![Image](https://github.com/user-attachments/assets/9b506349-66a4-4370-b1a1-ffa344319a78)
+![Image](https://github.com/user-attachments/assets/5bbcfbf4-3a78-4595-ab43-272c6b400e9d)
 <br>
+
+
 ### Clone this repository with submodule.
+
 ```
 git clone --recursive https://github.com/taKana671/skybox.git
 ```
 
-### Skybox from cubemap
-Skybox image files bcreated with texture_generator must be renamed in advance.
+### Cubemap Skybox
+
+A skybox using a cube map (6-sided texture).<br>
+It renders sharply with absolutely no distortion, no matter which direction you look in (360 degrees).
+<br>
+
+Skybox image files created with [TextureGenerator](https://github.com/taKana671/TextureGenerator) must be renamed in advance.
 
 <table>
     <tr>
@@ -54,23 +67,36 @@ Skybox image files bcreated with texture_generator must be renamed in advance.
 </table>    
     
 ```
-# skybox using a cubemap
->>>python skybox_demo_cubemap.py
-
-# skybox using a cubemap converted from sphere map
->>>python skybox_demo_spheremap.py
+python skybox_demo_cubemap.py
 ```
 
-### Skybox from display region
+### Display Region Skybox
+
+A skybox that renders using a dedicated DisplayRegion separate from the camera.<br>
+It is not affected by the main camera's far clip (rendering distance limit) or Z-buffer conflicts, ensuring the most stable performance even in vast fields. When discarding or switching, must call `remove_display_region` and restore the main camera's clear color.
+
 
 ```
->>>python skybox_demo_displayregion.py
+python skybox_demo_displayregion.py
 ```
 
-### Sphere sky from sphere map
+### Sphere Skybox
+
+A skybox using a sphere map (a single texture, such as an equidistant cylindrical projection).<br>
+Since only a single texture image is required, it offers the simplest asset management and implementation. Texture distortion and seams are likely to appear near the zenith (directly above) and nadir (directly below).
+
 
 ```
->>>python spheresky_demo_spheremap.py
+python skybox_demo_spheremap.py
+```
+
+### Shader Skybox
+
+A skybox created using procedural rendering with GLSL shaders.<br>
+Requires no texture memory and exhibits absolutely no degradation due to resolution. Allows for the flexible incorporation of dynamic effects, such as moving clouds and changes in sky color over time. When using elapsed time (osg_FrameTime) in noise calculations, be mindful of floating-point precision issues.
+
+```
+python skybox_demo_shader.py
 ```
 
 # Controls:

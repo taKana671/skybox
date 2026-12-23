@@ -2,17 +2,17 @@ from skybox_base import SkyBoxDemo
 from scene import Scene
 
 
-class SphereSky(SkyBoxDemo):
+class ShaderSky(SkyBoxDemo):
 
     def __init__(self):
         super().__init__()
 
     def setup_scene(self):
         self.scene = Scene()
+        self.scene.make_shader_sky()
         self.scene.reparent_to(self.render)
-        self.scene.make_sphere_sky()
 
 
 if __name__ == '__main__':
-    app = SphereSky()
+    app = ShaderSky()
     app.run()
